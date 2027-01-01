@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>YZM507 Final Projesi</title><style>
+@page{size:A4;margin:16mm 16mm}body{font-family:Cambria,"Times New Roman",serif;font-size:10.3pt;line-height:1.36;color:#111}
+h1{font-size:16pt;text-align:center;margin:0 0 4pt;line-height:1.2}.alt{text-align:center;font-size:9.7pt;margin-bottom:9pt;color:#333}
+h2{font-size:12.4pt;margin:12pt 0 4pt;border-bottom:1px solid #257de0;color:#0e3d7e}h3{font-size:10.9pt;margin:8pt 0 2pt;color:#0e3d7e}h2,h3{page-break-after:avoid}
+p{margin:0 0 5.5pt;text-align:justify}ul,ol{margin:0 0 6pt;padding-left:17pt}li{margin-bottom:2pt;text-align:justify}code{font-family:Consolas,monospace;font-size:8.7pt}
+table{border-collapse:collapse;width:100%;margin:5pt 0 9pt;font-size:8.5pt;page-break-inside:avoid}caption{text-align:left;font-size:8.9pt;margin-bottom:2pt}
+th,td{border:1px solid #c2c2c2;padding:1.7pt 3pt;text-align:center}th{background:#e9f1fb}table.kucuk{font-size:7.7pt}table.minik{font-size:7pt}table.minik td,table.minik th{padding:.8pt 2pt}
+figure{margin:5pt 0 9pt;text-align:center;page-break-inside:avoid}figcaption{font-size:8.9pt;text-align:left}.kutu{border-left:3px solid #257de0;background:#f3f8fe;padding:5pt 8pt;margin:5pt 0 8pt}.ek{page-break-before:always}
+</style></head><body>
+<h1>Hücre Çekirdeklerinden Görüntü Sekansını Belirleme:<br>Klasik Segmentasyon ve U-Net Karşılaştırması</h1>
+<div class="alt">YZM507 Sayısal Görüntü İşleme, Final Projesi · <b>Melih Turgut (244309019)</b> · Üsküdar Üniversitesi · Ocak 2027<br>
+Kod: https://github.com/melokokori/yzm507-sekans-siniflandirma · Seed: 09019 + 2026 = 11045<br>
+Test tahminleri commit’i: <code>ed7e35b</code> · Test ölçütleri commit’i: <code>e7615d5</code></div>
+<div class="kutu"><b>Özet.</b> Fluo-N2DH-GOWT1 verisinin iki sekansında, vizede geliştirilen klasik yöntem (A) ile sıfırdan eğitilen U-Net (B) aynı karelerde çalıştırılmış, maskelerden çıkarılan 24 öznitelikle sekans kimliği tahmin edilmiştir. Birincil sonuç olan D15’te çekirdek düzeyi dengeli doğruluk testte A için <b>{{A15t}}</b>, B için <b>{{B15t}}</b>’dir; parlaklık aralığı eşitlendiğinde tek çekirdek sekansı ancak şansın biraz üzerinde ele vermektedir. Aynı karedeki çekirdekler oylandığında (D12) iki yöntem de 34 test karesinin tümünü doğru bilmiştir. U-Net daha iyi maske üretmiş (ST Dice 0,940’a karşı 0,901), ancak bu üstünlük tek çekirdek kararına yansımamıştır.</div>
+
+<h2>1. Amaç ve veri</h2>
+<p>İki soru yanıtlanmaktadır: (1) Bir mikroskop görüntüsünün hangi kayıttan geldiği tek bir çekirdeğe bakılarak anlaşılabilir mi? (2) Aynı karedeki bütün çekirdekler birlikte değerlendirildiğinde karar nasıl değişir? Veri, Cell Tracking Challenge eğitim arşivindeki Fluo-N2DH-GOWT1 setidir [1, 2]. İki sekansın her birinde 1024 × 1024 piksel, 8 bit, 92 kare vardır. Sekans 01 sınıf 0, sekans 02 sınıf 1’dir (pozitif). Sınıflar iki kaydı temsil eder; cihaz, hastalık veya hücre tipi olarak yorumlanmamalıdır.</p>
+<p>Zaman blokları yönergedeki gibidir: 000–016 test, 022–037 doğrulama, 043–091 geliştirme. 017–021 ve 038–042 tampon kareleri kullanılmamıştır. Çekirdekler ve yamalar bölünmeden sonra çıkarılmıştır.</p>
+{{T:veri}}
+<p><b>Anotasyon kapsamı.</b> Bir karedeki GT/SEG nesne sayısı TRA çekirdek sayısına eşitse kare tam açıklamalı kabul edilmiştir. Testte hiçbir kare bu koşulu sağlamaz: 01’deki 11 karede yalnız 1–3 çekirdek, 02’nin tek karesi t001’de 25 çekirdeğin 22’si işaretlidir. Bu nedenle testte tam kare GT ölçütü <b>NA</b>’dır; maske ölçütleri bilgisayar destekli ST’ye göre verilmiş, GT yalnız nesne eşleştirmesinde kullanılmıştır. ST’ye göre başarı, uzman maskesine göre başarı değildir.</p>
+<p><b>Bağımsızlık.</b> Beş karelik tampon aynı çekirdeğin tekrarını önlememektedir (Tablo 2). Testteki izlerin 01’de %96’sı, 02’de %66’sı geliştirmede de vardır. Ayrıca test bloğundaki 34 karenin 10’u vizede kullanılmıştır (01’de 5 geliştirme, 02’de 5 test karesi); A’nın eşik ayarı 01’in bu karelerini görerek seçilmiştir. Sonuçlar bu iki kaydın içinde geçerlidir, yeni sekanslara genellenemez.</p>
+{{T:iz}}
+<p><b>Görsel ön inceleme.</b> Sınıflandırma sonuçları üretilmeden önce 10 doğrulama karesi karıştırılıp gözle sınıflandırılmıştır (Bölüm 5.1).</p>
+
+<h2>2. Yöntem</h2>
+{{S:akis|İki yöntemin ortak işlem hattı. Yöntemler yalnız maske üretiminde ayrılır; temizlik, öznitelik ve karar adımları aynı kodla yapılır.}}
+<h3>2.1 Yöntem A: klasik hat</h3>
+<p>Vizede seçilen hat başlangıç noktasıdır: 3 × 3 Gauss filtresi, 101 piksellik blokta yerel ortalama eşiği (C = 2) ve 300 pikselden küçük bileşenlerin silinmesi. Yoğunluk dönüşümü ve yapısal elemanlı morfoloji yoktur. Eşik ve filtre değiştirilmemiş, iki adım eklenmiştir: çekirdekçiklerin açtığı boşluklar için delik doldurma ve temas eden çekirdekler için uzaklık dönüşümü + işaretçi kontrollü watershed (σ = 2 ile yumuşatılmış uzaklık haritasında tepeler arası en az 12 piksel). Ayarlar sekansa göre değişmez.</p>
+<h3>2.2 Yöntem B: U-Net</h3>
+<p>Dersin başlangıç defterindeki mimari kullanılmıştır [3]: dört seviye (16, 32, 64, 128 filtre), 256 filtreli darboğaz, 1.942.289 parametre. Girdi 256 × 256 yamalar, hedef ikili ST maskesidir. Geliştirme: 98 kare, 1.568 yama. Kayıp BCEWithLogits + Dice, eniyileyici Adam (0,001), batch 8. Normalizasyon sınırları geliştirme karelerinden gelir (0–255). Önceden eğitilmiş ağırlık kullanılmamıştır. Eğitim PyTorch 2.14 ile <b>CPU</b> üzerinde 1.469 saniye sürmüştür; batch boyutu değiştirilmemiştir.</p>
+{{S:egitim|U-Net eğitim kaydı. Noktalı çizgi seçilen epoch’u gösterir.}}
+<p>En yüksek doğrulama Dice değeri (0,938) birinci epoch’ta elde edilmiş, sonraki beş epoch bunu geçemeyince eğitim altıncı epoch’ta durmuştur. Eğitim kaybı düzenli azalırken doğrulama Dice değerinin 0,74 ile 0,94 arasında dalgalanması kararsız bir eğitime işaret eder. Olası nedenler küçük batch ile BatchNorm istatistiklerinin oynaklığı ve geliştirme karelerinin birbirine çok benzemesidir; bu çalışmada ayrıca sınanmamıştır. Kural önceden belirlendiği için eğitim yinelenmemiş, birinci epoch ağırlıkları kullanılmıştır.</p>
+<h3>2.3 Ortak maske temizliği</h3>
+<p>Temizlik adayları yalnız doğrulama karelerinde karşılaştırılmıştır (Tablo 3). Önceki ve sonraki maskeler Şekil 3’tedir. B için 2 piksellik kapama eklemek MAE’yi 0,81’den 0,78’e indirmektedir; fark 32 karede toplam bir çekirdek olduğundan iki yöntemde aynı ayar kullanılmıştır. İşlemler birleştirilmiş tam karede yapıldığından yama sınırında çift sayım oluşmaz. Kare kenarına değen nesneler sayıma dahil, şekilleri eksik olduğu için öznitelik tablosuna dahil değildir; kural testten önce belirlenmiş ve iki yönteme aynen uygulanmıştır.</p>
+{{T:temizlik}}
+<h3>2.4 Öznitelikler</h3>
+<p>Her çekirdekten 8 yoğunluk, 8 şekil ve 8 GLCM [4] ölçüsü çıkarılmıştır; formüller Ek A’dadır. Yoğunluk ve doku ham görüntüde, yalnız maske içindeki piksellerden hesaplanır. Ortak aralık geliştirmeden 0–255’tir. GLCM’de L = 32, uzaklık 1 pikseldir; yalnız iki ucu da çekirdek içinde olan çiftler sayılır, matris simetrik ve normalize edilir, dört yönün ölçüleri ortalanır. Uygulama, tam dolu bir bölgede scikit-image [5] <code>graycomatrix</code> sonuçlarıyla karşılaştırılmış ve aynı değerler elde edilmiştir.</p>
+{{T:glcm}}
+<p>Dört ayarda da bütün nesneler ölçülebilmiştir. Uzaklık 2’ye çıkınca sınıf ayrışması her iki ölçüde azalmaktadır. 32 düzey homojenlikte, 16 düzey kontrastta az farkla daha ayırt edicidir. Nesne kaybı olmadığı ve homojenlikte en yüksek ayrışmayı verdiği için A ve B için ortak öneri L = 32, d = 1’dir; ana deneylerdeki zorunlu ayarla aynıdır.</p>
+<h3>2.5 Seçim ve karar kuralları</h3>
+<p>Eksikler geliştirme medyanıyla doldurulur, sütunlar geliştirme ortalaması ve standart sapmasıyla (ddof = 0) ölçeklenir. Öznitelikler Fisher puanına göre sıralanır; daha önce seçilmiş bir öznitelikle |ρ| ≥ 0,90 Spearman korelasyonu olanlar sona ertelenir. D01–D10 ve D15 en yakın sınıf merkezini (Öklid), D11 tek eşiği, D12 ve D16 çoğunluk oyunu, D13–D14 kare özetlerini kullanır. D12 için 10, 5 ve 3 öznitelik doğrulamada eşit (1,000) çıkmış, kural gereği 3 öznitelik seçilmiştir. Test tahminleri ayrı bir commit’le kaydedilmiş, ölçütler sonra hesaplanmıştır.</p>
+
+<h2>3. Segmentasyon ve öznitelik bulguları</h2>
+{{S:maskeler|Test karelerinden örnekler: ham görüntü, ST referansı ve iki yöntemin temizlik öncesi ve sonrası maskeleri (aynı ölçek).}}
+{{T:seg}}
+<p>U-Net testteki 34 karenin tümünde A’dan yüksek ST Dice değerine ulaşmıştır. A’nın kesinliği daha yüksek (0,98), duyarlılığı daha düşüktür (0,83): eşik, çekirdek sınırını içeriden çizmektedir. Sayımda sıralama değişir. Doğrulamada B daha iyiyken (MAE 0,81’e karşı 1,38), testte A az farkla öndedir (1,24’e karşı 1,44). İki yöntem de testte fazla sayma eğilimindedir. Süre farkı belirgindir; B’nin süresi CPU içindir ve GPU’da kısalması beklenir.</p>
+{{S:sayim|Test karelerinde gerçek ve tahmin edilen çekirdek sayıları.}}
+{{S:dagilim|Bir yoğunluk, bir şekil ve bir doku özniteliğinin sınıflara göre dağılımı (A, geliştirme). Sayısal karşılıkları Ek B’deki Tablo 12’dedir.}}
+<p>Sekans 01’in çekirdekleri ortalamada daha parlaktır, ancak dağılımlar geniş ölçüde örtüşür. Alan dağılımları neredeyse üst üstedir. En belirgin ayrım dokudadır: 02’nin çekirdekleri daha homojendir. Dağılımların çok tepeli olması, aynı çekirdeğin ardışık karelerde yinelenmesinden kaynaklanabilir; bu nedenle ardışık gözlemler bağımsız biyolojik örnek sayılmamıştır.</p>
+{{S:sacilim|En ayırt edici doku ölçüsü ile çarpıklığın birlikte dağılımı (geliştirme). Çarpıklık tek başına zayıftır, homojenlikle birlikte sekansları farklı bantlara ayırmaktadır; örtüşme yine de sürer.}}
+{{S:korelasyon|Özniteliklerin Spearman korelasyonu. Beyaz çizgiler yoğunluk, şekil ve doku gruplarını ayırır. B’de minimum sabit olduğundan korelasyonu tanımsızdır.}}
+<p>Yoğunluk ölçülerinin çoğu doku ölçüleriyle çok güçlü ilişkilidir. Ortak gri düzey aralığında parlak çekirdek daha çok düzeye yayılır, kontrastı artar ve homojenliği düşer. Dolayısıyla D03’teki “doku” büyük ölçüde parlaklığı da ölçer; D15 bu nedenle gereklidir.</p>
+{{S:siralama|Fisher puanına göre ilk 10 öznitelik. Parantez, Spearman elemesinden sonraki seçim sırasını gösterir.}}
+<p>İki yöntemde seçilen ilk 10 öznitelikten {{ortak10}} tanesi ortaktır. İlk üç A’da {{Ailk3}}; B’de {{Bilk3}} olmuştur. Yüksek puanlı yoğunluk ölçüleri elemede geride kalmış, yerlerine puanı düşük ama farklı bilgi taşıyan şekil ölçüleri gelmiştir. B’de minimum, geliştirmedeki bütün çekirdeklerde 0 olduğu için sabit sütun olarak çıkarılmıştır; B-D07’nin fiilî boyutu bu yüzden 23’tür. Kare düzeyinde 72 sütun hesaplanmış, sabit olanlar çıkarılınca A’da 71, B’de 69 sütun kalmıştır.</p>
+
+<h2>4. Sınıflandırma bulguları</h2>
+{{T:ana}}
+{{S:deneyler|Test kümesinde dengeli doğruluk. Kesikli çizgi şans düzeyidir.}}
+{{S:karisiklik|Test karışıklık matrisleri (satır gerçek, sütun tahmin). “yok”, karar verilemeyen kare sütunudur.}}
+<h3>4.1 D15: parlaklık etkisinin azaltılması (birincil sonuç)</h3>
+{{T:d15}}
+<p>D15’te her çekirdek kendi minimum ve maksimumuna göre ölçeklenir, yoğunluk ölçüleri modele verilmez. Aynı nesnelerde D06’ya göre dengeli doğruluk testte A’da 6,4, B’de 5,2 yüzde puan düşmüştür. Kayıp, D06’daki doku bilgisinin bir bölümünün mutlak parlaklıktan geldiğini gösterir. Geriye kalan bilgi şansın üzerindedir ama zayıftır. Min–maks ölçekleme ortalama parlaklığı siler; fakat gürültünün sinyale oranını, tek bir uç piksele duyarlılığı ve maske sınırına giren arka plan piksellerini silmez. Sönük bir çekirdekte aynı gürültü ölçeklemeden sonra daha büyük görünür. D15’in kalan başarısı bu nedenle yalnızca biyolojik doku olarak yorumlanamaz.</p>
+<p>D07 − D06 farkı negatiftir: sekiz yoğunluk ölçüsünü eklemek testte iki yöntemde de sonucu düşürmüştür. En yakın merkez kuralı bütün sütunlara eşit ağırlık verir; birbirini yineleyen yoğunluk ölçüleri uzaklığa baskın gelip daha ayırt edici olanları seyreltmiş olabilir. Yoğunluk bilgisinin olmadığı anlamına gelmez; zaten ortak aralıktaki dokuda büyük ölçüde bulunmaktadır.</p>
+<h3>4.2 D16 ve D12: oylarla kare kararı</h3>
+<p>D16, D15 tahminlerini oylar. Testte A {{A16t}}, B {{B16t}} dengeli doğruluğa ulaşır; D12 ikisinde de 1,000’dir. D16’nın bütün hataları 02 karelerindedir (A’da {{Ak16}}, B’de {{Bk16}} kare). Testte her iki yöntemde ikişer karede oylar eşit çıkmış ve ortalama uzaklık kuralıyla çözülmüştür; boş kare yoktur. D15 ile D16 farklı birimleri (çekirdek, kare) ölçer; D12 ile D16 ise aynı kareleri kullanır ama öznitelikleri de farklıdır, aradaki fark yalnız normalizasyona bağlanamaz.</p>
+<p><b>Örnek kare, 02/t000 (gerçek sınıf 1).</b> A-D16’da oylar {{AD16oy}} olduğundan kare yanlışlıkla 01 sayılmıştır. Ortalama uzaklık 1. sınıfa daha yakındır (d₀ = {{Ad0}}, d₁ = {{Ad1}}), ancak uzaklık yalnız eşit oyda devreye girer. B-D16’da oylar {{BD16oy}} ile karar doğrudur. D12’de oylar A için {{AD12oy}}, B için {{BD12oy}}’dur. D16 kararları tek oyla değişebilecek kadar kırılgandır, D12 kararları değildir.</p>
+
+<h2>5. Kontrol incelemeleri ve hata analizi</h2>
+<h3>5.1 Görsel tahmin</h3>
+{{T:gorsel}}
+<p>Sayısal sonuçlardan önce yapılan on tahminin tümü doğrudur; D12 de aynı karelerde iki yöntemle 10/10’dur. Kararımı, her karenin üst kısmındaki birkaç bölgeyi etiketli örneklerle eşleştirerek verdim. Bu strateji çekirdeklerin dizilişini, yani konumu kullanır; aynı çekirdekler örnek karede de bulunduğu için işe yaramıştır. Algoritma konumu hiç görmez. İkisi de doğru sonuca farklı ipuçlarıyla varmıştır ve on karelik deneme kişisel bir gözlemdir.</p>
+<h3>5.2 Ön işlemenin etkisi</h3>
+{{T:on}}
+<p>Kare bazlı min–maks normalizasyonu dengeli doğruluğu testte A’da 4,4, B’de 5,5 yüzde puan düşürmüştür. Maskeler sabit olduğundan değişim yalnız yoğunluk ve doku ölçülerinden gelir. CLAHE (clipLimit 2,0; 8 × 8) min–maks sonucundan belirgin biçimde farklı değildir. Ham parlaklık ölçeği sekans hakkında bilgi taşımaktadır.</p>
+<h3>5.3 Sınır hatasının etkisi</h3>
+{{T:sinir}}
+<p>IoU ≥ 0,50 eşleştirmesinde GT’deki 207 çekirdeğin A 150’sini, B 200’ünü bulmuştur. Ortak 150 nesnenin 99’u sekans 02’nin geliştirme ve test karelerindendir; sonuç bu dağılımı yansıtır. B’nin çevre ve dairesellik hatası daha küçüktür: A’nın pürüzlü sınırı çevreyi şişirir, daireselliği düşürür. Alan farkı benzerdir. Ortalama yoğunluk, kontrast ve entropide A, GT’ye biraz daha yakındır; B’nin daha geniş maskesi sınırdaki karanlık pikselleri içine alır. Karşılaştırma yalnız iki yöntemin de bulduğu çekirdekleri kapsar; A’nın kaçırdığı sönük çekirdekler burada görünmez.</p>
+<h3>5.4 Hata galerisi</h3>
+{{T:hata}}
+{{S:hatalar|Testten hata örnekleri. Renkli çizgi yöntemin sınırı, sarı artı hata konumudur. Her pencerenin parlaklığı görünürlük için ayrı ölçeklenmiştir.}}
+<ul><li><b>Kaçırılan:</b> çekirdek arka plana çok yakın parlaklıktadır; yerel ortalamayı 2 gri düzey aşamamakta ya da U-Net olasılığı 0,50’nin altında kalmaktadır.</li>
+<li><b>Parçalanmış:</b> A’da eşik çekirdek içinde kopmakta, B’de tek çekirdekte birden çok uzaklık tepesi oluşup watershed fazladan bölmektedir.</li>
+<li><b>Fazladan:</b> TRA’da işaretlenmemiş sönük veya kenardaki nesneler ve küçük parlak artıklar. Maske, TRA işaretinin altını kapsamadığında aynı çekirdek hem kaçırılan hem fazladan sayılabilir; bu iki sütun üst sınır olarak okunmalıdır.</li>
+<li><b>Yanlış sınıf:</b> yarım kalmış maske veya sönük çekirdek, şekil ve dokuyu diğer sınıfın merkezine yaklaştırmaktadır.</li>
+<li><b>Birleşmiş:</b> bu ölçüte göre testte gözlenmemiştir.</li></ul>
+
+<h2>6. Tartışma</h2>
+<p><b>1. Hangi yöntem daha başarılı, daha iyi maske daha iyi tahmin sağladı mı?</b> Maske kalitesinde B, test sayımında az farkla A öndedir. Çekirdek düzeyinde maske üstünlüğü karşılık bulmamıştır: D07 {{A07t}} ve {{B07t}}, D15 {{A15t}} ve {{B15t}}. Yalnız D16’da belirgin fark vardır. 02/t000’de Dice A için {{Adice0}}, B için {{Bdice0}}’dur; iki yöntem de {{ref0}} çekirdek yerine {{Asay0}} saymıştır. Bu karede daha iyi maske doğru D16 kararıyla birliktedir, ancak oylar yalnız birer oy farklıdır; tek kare nedensellik göstermez.</p>
+<p><b>2. Hangi öznitelik grubu ayırt ediciydi?</b> Tek gruplar içinde testte en iyisi dokudur (A {{A03t}}, B {{B03t}}); şekil tek başına şans düzeyindedir (A {{A02t}}, B {{B02t}}). Tek eşik (D11: {{A11t}}, {{B11t}}) 3 (D10: {{A10t}}, {{B10t}}) ve 24 öznitelikten (D07: {{A07t}}, {{B07t}}) daha iyi sonuç vermiştir. Bu kural için öznitelik eklemek yarar sağlamamıştır. A ve B’nin ilk 10’u büyük ölçüde aynıdır, fakat en yüksek puanlı ölçü A’da homojenlik, B’de farklılıktır.</p>
+<p><b>3. Çekirdek ve kare kararları nasıl ayrıştı?</b> Tek çekirdek kararları 0,47–0,68 aralığındayken kare kararları 0,71–1,00’dır. Her çekirdek zayıf bir ipucu taşısa da hatalar iki yöne dağıldığı için oylama kare kararını güçlendirir. Çoğunluk oyu (D12) ile istatistiksel özetler (D13, D14) testte neredeyse eşittir; yalnız B-D13 bir kareyi yanlış bilmiştir. 34 benzer kareyle bu fark bir üstünlük kanıtı değildir.</p>
+<p><b>4. Ön işleme ve sınırlar neyi değiştirdi?</b> Normalizasyon yoğunluk ve doku ölçülerini, maske sınırı en çok çevre ve daireselliği değiştirmiştir. Bonus B3’te yalnız arka plan pikselleriyle bile testte 0,912 dengeli doğruluk elde edilmiştir. Kare düzeyindeki başarı bu yüzden yalnız çekirdeklere bağlanamaz; aydınlatma, kazanç, arka plan floresansı, zamanla ağarma veya kayıt koşulları etkili olabilir. Eldeki veri bu nedenleri birbirinden ayırmaya yetmez.</p>
+<p><b>5. Görsel tahminle hatalar örtüştü mü, yeni kayıtlarda ne yapılmalı?</b> Görsel tahminde ve D12’de hata olmadığından örtüşme yoktur. D16 ise A’da 02/t029 ve t032 karelerinde yanılmıştır; gözle doğru bilinen bu kareler, parlaklık ve diziliş bilgisi kaldırıldığında zorlaşmaktadır. Genellemeyi sınamak için her koşuldan birden çok bağımsız kayıt, farklı günler ve numuneler, kaydedilmiş lazer gücü ve kazanç değerleri ile tam uzman maskeleri toplar; bölünmeyi kare yerine kayıt düzeyinde yapardım.</p>
+<h3>Sınırlılıklar</h3>
+<ul><li>Her sınıf tek kayıttır; sınıf farkı ile kayıt farkı ayrılamaz.</li><li>Aynı çekirdekler bloklar arasında yinelenir; gözlemler bağımsız değildir, bu nedenle güven aralığı veya anlamlılık sınaması verilmemiştir.</li><li>Testin 10 karesi vizede görülmüştür.</li><li>Maske başarısı ST’ye göredir; U-Net de ST ile eğitildiğinden bu karşılaştırma B’yi kayırabilir.</li><li>U-Net tek seed ile bir kez eğitilmiştir; seed’ler arası değişkenlik bilinmemektedir.</li></ul>
+
+<h2>7. Sonuç</h2>
+<p>Tek bir çekirdek, özellikle parlaklık eşitlendiğinde, sekansı güvenilir biçimde belirlemeye yetmemektedir. Karedeki çekirdekler birlikte değerlendirildiğinde karar bu iki kayıt içinde çok güçlenmektedir, ancak bu gücün bir bölümü parlaklık ve arka plandan gelmektedir. U-Net daha doğru maskeler üretmiş, klasik yöntem ise çok daha hızlı çalışıp çekirdek düzeyinde benzer tahmin başarısı vermiştir.</p>
+
+<h2>8. Bonus deneyler (ana puandan ayrı)</h2>
+<p>B1 yapılmamıştır: testte 02’nin tek GT karesi vardır ve A, 01’in test GT çekirdeklerinden yalnız 2’sini bulmaktadır.</p>
+<h3>B2. Aynı çekirdeklerde karşılaştırma</h3>
+{{T:b2}}
+<p>{{uortak}} ortak çekirdekte iki yöntem {{uikisi_dogru}} kez birlikte doğru, {{uikisi_yanlis}} kez birlikte yanlıştır; yalnız A’nın doğru bildiği {{uyalniz_A}}, yalnız B’nin doğru bildiği {{uyalniz_B}} örnek vardır. Aynı çekirdekte maske farkı hiçbir kararı değiştirmemiştir. Ortak kümede 01’den yalnız 2 çekirdek bulunduğundan dengeli doğruluktaki artış yorumlanmamalıdır.</p>
+<h3>B3. Arka planın ayırt ediciliği</h3>
+{{T:b3}}
+<p>Karenin ortalama yoğunluğu tek başına bütün test karelerini ayırmaktadır. Çekirdekler 3 piksel genişletilip çıkarıldıktan sonra kalan arka plan da 0,912 verir. Arka plan 01’de daha parlaktır; dedektör kazancı, lazer gücü, odak dışı ışık veya maskelerin kaçırdığı çok sönük çekirdekler olası nedenlerdir. 8 arka plan ölçüsünün 2’si geliştirmede sabit olduğundan boyut 6’dır.</p>
+<h3>B4. Tekrarlayan çekirdek izleri</h3>
+{{T:b4}}
+<p>Testteki benzersiz izlerin 01’de 22/23’ü (%95,7), 02’de 21/32’si (%65,6) geliştirmede de görülür. TRA işaretlerinden A 58, B 41 tanesini bir nesneyle eşleyememiştir. Ortak izler çıkarıldığında sonuç yükselmektedir, ancak 01’den geriye tek bir iz (17 kare) kalır; artış, yinelenmenin zararsız olduğunu göstermez.</p>
+
+<h2>Kaynakça</h2><ol>
+<li>V. Ulman ve ark., “An objective comparison of cell-tracking algorithms,” <i>Nature Methods</i>, 14, 1141–1152, 2017.</li>
+<li>Cell Tracking Challenge, 2D Datasets, Fluo-N2DH-GOWT1. https://celltrackingchallenge.net/2d-datasets/</li>
+<li>O. Ronneberger, P. Fischer, T. Brox, “U-Net: Convolutional networks for biomedical image segmentation,” MICCAI, 2015.</li>
+<li>R. M. Haralick, K. Shanmugam, I. Dinstein, “Textural features for image classification,” <i>IEEE Trans. SMC</i>, 3(6), 610–621, 1973.</li>
+<li>S. van der Walt ve ark., “scikit-image: image processing in Python,” <i>PeerJ</i>, 2:e453, 2014.</li></ol>
+<p><b>Haricî kod.</b> U-Net mimarisi ve eğitim döngüsü dersin <code>UNet_Starter</code> defterinden alınmış; yalnız seed, veri yolu ve pilot seçimi uyarlanmıştır. Klasik hat vize deposundandır (github.com/melokokori/yzm507-hucre-sayimi). Kullanılan kütüphaneler: NumPy, SciPy, OpenCV, scikit-image, pandas, Matplotlib, PyTorch.</p>
+
+<div class="ek"><h2>Ek A. Özniteliklerin tanımları</h2>
+<p>x: maske içi pikseller, N: piksel sayısı, p: 256 kutulu histogram olasılığı, P(i,j): normalize simetrik GLCM, μ ve σ²: GLCM kenar ortalaması ve varyansı.</p>
+<table class="kucuk"><thead><tr><th>Öznitelik</th><th>Formül / kestirim</th><th>Görüntüde temsil ettiği</th></tr></thead><tbody>
+<tr><td>ortalama, medyan</td><td>Σx/N; ortanca</td><td>Genel floresans parlaklığı (gri düzey)</td></tr>
+<tr><td>std</td><td>√(Σ(x−x̄)²/N)</td><td>Parlaklık yayılımı (gri düzey)</td></tr>
+<tr><td>minimum, maksimum</td><td>min x, maks x</td><td>En karanlık ve en parlak nokta; gürültüye duyarlı</td></tr>
+<tr><td>carpiklik, basiklik</td><td>SciPy, bias=False, fisher=True</td><td>Dağılımın asimetrisi ve kuyruk ağırlığı</td></tr>
+<tr><td>entropi</td><td>−Σ p log₂ p (bit)</td><td>Gri düzey çeşitliliği</td></tr>
+<tr><td>alan, cevre</td><td>piksel sayısı (piksel²); regionprops perimeter (piksel)</td><td>Büyüklük; sınır uzunluğu ve pürüzü</td></tr>
+<tr><td>dairesellik</td><td>4π·alan/çevre² (çevre 0 ise NA)</td><td>Daireye yakınlık</td></tr>
+<tr><td>dis_merkezlik, eksen_orani</td><td>eş momentli elips; uzun/kısa eksen (payda 0 ise NA)</td><td>Uzama</td></tr>
+<tr><td>doluluk</td><td>alan/dışbükey zarf alanı</td><td>Girinti ve boşluklar</td></tr>
+<tr><td>buyuk_eksen, kucuk_eksen</td><td>eş momentli elips eksenleri (piksel)</td><td>Boy ve en</td></tr>
+<tr><td>kontrast, farklilik</td><td>Σ(i−j)²P; Σ|i−j|P</td><td>Komşu piksel farkı</td></tr>
+<tr><td>homojenlik</td><td>ΣP/(1+(i−j)²)</td><td>Yerel düzgünlük</td></tr>
+<tr><td>asm, enerji</td><td>ΣP²; √ASM</td><td>Dokunun tekdüzeliği</td></tr>
+<tr><td>korelasyon</td><td>Σ(i−μ)(j−μ)P/σ² (σ² = 0 ise NA)</td><td>Komşu piksellerin doğrusal ilişkisi</td></tr>
+<tr><td>ortak_entropi</td><td>−ΣP log₂ P (bit)</td><td>Dokunun düzensizliği</td></tr>
+<tr><td>en_yuksek_olasilik</td><td>maks P</td><td>En sık komşu düzey çifti</td></tr></tbody></table>
+<h2>Ek B. Özniteliklerin sınıflara göre ayrışması</h2>{{T:oz}}
+<p style="font-size:8pt;line-height:1.2">İstatistikler betimseldir; ardışık karelerdeki çekirdekler bağımsız değildir. Medyanlar, örnek sayıları ve 72 kare özniteliği <code>selection.csv</code> dosyasındadır. Kare düzeyinde seçilen 10 öznitelik: A: {{Akare10}}. B: {{Bkare10}}.</p></div>
+</body></html>
