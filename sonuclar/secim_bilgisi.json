@@ -1,0 +1,92 @@
+{
+  "A": {
+    "D11": {
+      "oznitelik": "homojenlik",
+      "esik": 0.5479218950949324,
+      "yuksek_sinif": 1
+    },
+    "D12": {
+      "secilen": 3,
+      "val": {
+        "10": 1.0,
+        "5": 1.0,
+        "3": 1.0
+      }
+    },
+    "atilan": [],
+    "atilan_kare": [
+      "minimum_med"
+    ],
+    "secilen10": [
+      "homojenlik",
+      "carpiklik",
+      "dairesellik",
+      "basiklik",
+      "minimum",
+      "kucuk_eksen",
+      "buyuk_eksen",
+      "eksen_orani",
+      "cevre",
+      "farklilik"
+    ],
+    "kare_secilen10": [
+      "en_yuksek_olasilik_med",
+      "medyan_ss",
+      "homojenlik_ort",
+      "std_ss",
+      "carpiklik_ort",
+      "dairesellik_ort",
+      "dairesellik_med",
+      "ortak_entropi_ss",
+      "minimum_ss",
+      "en_yuksek_olasilik_ss"
+    ]
+  },
+  "B": {
+    "D11": {
+      "oznitelik": "farklilik",
+      "esik": 1.224644791085645,
+      "yuksek_sinif": 0
+    },
+    "D12": {
+      "secilen": 3,
+      "val": {
+        "10": 1.0,
+        "5": 1.0,
+        "3": 1.0
+      }
+    },
+    "atilan": [
+      "minimum"
+    ],
+    "atilan_kare": [
+      "minimum_ort",
+      "minimum_ss",
+      "minimum_med"
+    ],
+    "secilen10": [
+      "farklilik",
+      "carpiklik",
+      "basiklik",
+      "kucuk_eksen",
+      "cevre",
+      "eksen_orani",
+      "buyuk_eksen",
+      "dairesellik",
+      "doluluk",
+      "homojenlik"
+    ],
+    "kare_secilen10": [
+      "medyan_ss",
+      "farklilik_ort",
+      "std_ort",
+      "medyan_med",
+      "maksimum_med",
+      "en_yuksek_olasilik_med",
+      "asm_ort",
+      "maksimum_ss",
+      "carpiklik_med",
+      "korelasyon_med"
+    ]
+  }
+}
