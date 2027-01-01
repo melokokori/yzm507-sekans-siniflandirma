@@ -84,7 +84,8 @@ def oyla(p, grup):
 
 def ozetle(d, hz, grup):
     """Kare başına 24 x (ortalama, ss ddof=0, medyan) = 72 sütun; boş kare satırı NA kalır."""
-    X = hz(d)
+    # sabit sütunlar da yazılır (72 sütun tam); kare düzeyindeki Hazirlik onları ayrıca eler
+    X = d[list(hz.medyan.index)].astype(float).replace([np.inf, -np.inf], np.nan).fillna(hz.medyan)
     g = X.groupby([d.sequence, d.frame])
     F = pd.concat([g.mean().add_suffix("_ort"), g.std(ddof=0).add_suffix("_ss"), g.median().add_suffix("_med")], axis=1)
     F = F.reindex(pd.MultiIndex.from_tuples(kareler(grup), names=["sequence", "frame"])).reset_index()
