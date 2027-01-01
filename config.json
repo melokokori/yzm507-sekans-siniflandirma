@@ -1,13 +1,92 @@
 {
   "seed": 11045,
-  "bloklar": {"test": [0, 16], "val": [22, 37], "train": [43, 91], "tampon": [[17, 21], [38, 42]]},
+  "bloklar": {
+    "test": [
+      0,
+      16
+    ],
+    "val": [
+      22,
+      37
+    ],
+    "train": [
+      43,
+      91
+    ],
+    "tampon": [
+      [
+        17,
+        21
+      ],
+      [
+        38,
+        42
+      ]
+    ]
+  },
   "segmentasyon": {
-    "A": {"maske": "Gauss 3x3 + yerel ortalama eşik (blok 101, C=2); vize Pipeline B / E13",
-          "temizlik": {"ac": 0, "kapa": 0, "doldur": true, "min_alan": 300, "ayir": 12},
-          "vize_temizlik": {"ac": 0, "kapa": 0, "doldur": false, "min_alan": 300, "ayir": 0}}
+    "A": {
+      "maske": "Gauss 3x3 + yerel ortalama eşik (blok 101, C=2); vize Pipeline B / E13",
+      "temizlik": {
+        "ac": 0,
+        "kapa": 0,
+        "doldur": true,
+        "min_alan": 300,
+        "ayir": 12
+      },
+      "vize_temizlik": {
+        "ac": 0,
+        "kapa": 0,
+        "doldur": false,
+        "min_alan": 300,
+        "ayir": 0
+      }
+    },
+    "B": {
+      "maske": "U-Net (UNet_Starter.ipynb, PILOT=False), olasılık >= 0,50",
+      "temizlik": {
+        "ac": 0,
+        "kapa": 0,
+        "doldur": true,
+        "min_alan": 300,
+        "ayir": 12
+      },
+      "temizlik_gerekcesi": "A ile aynı; doğrulamada en iyi ayardan (kapama 2, MAE 0,781) farkı 32 karede toplam 1 çekirdek (MAE 0,812)",
+      "egitim": {
+        "patch": 256,
+        "batch": 8,
+        "max_epochs": 30,
+        "patience": 5,
+        "lr": 0.001,
+        "threshold": 0.5,
+        "lo": 0,
+        "hi": 255,
+        "torch": "2.14.0+cpu",
+        "device": "cpu",
+        "best_epoch": 1,
+        "val_dice": 0.9382029211644293,
+        "reference": "ST",
+        "seconds": 1468.91
+      }
+    }
   },
   "sinir_kurali": "Kare kenarına değen nesneler sayıma dahil, öznitelik tablosuna dahil değil (A ve B için aynı)",
-  "oznitelik": {"entropi_kutu": 256, "glcm_L": 32, "glcm_d": 1, "komsuluk": 8, "cevre": "skimage regionprops.perimeter",
-                "aralik": "iki sekansın geliştirme karelerinin ortak min-maks değeri"},
-  "secim": {"epsilon": 1e-12, "spearman_esigi": 0.9, "boyutlar": [10, 5, 3, 1]}
+  "oznitelik": {
+    "entropi_kutu": 256,
+    "glcm_L": 32,
+    "glcm_d": 1,
+    "komsuluk": 8,
+    "cevre": "skimage regionprops.perimeter",
+    "aralik": "iki sekansın geliştirme karelerinin ortak min-maks değeri"
+  },
+  "secim": {
+    "epsilon": 1e-12,
+    "spearman_esigi": 0.9,
+    "boyutlar": [
+      10,
+      5,
+      3,
+      1
+    ]
+  }
 }
