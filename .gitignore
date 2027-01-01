@@ -1,0 +1,14 @@
+# Veri seti ve ondan üretilen görüntüler/maskeler depoya konmaz (lisans + yönerge s.12)
+veri
+veri/
+ozel/
+maskeler/
+pilot/
+final/
+rapor/
+*.pth
+*.zip
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+main_ciktili.ipynb
